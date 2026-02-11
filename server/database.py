@@ -62,10 +62,45 @@ def init_database():
                 description TEXT,
                 icon TEXT,
                 owner_id INTEGER NOT NULL,
+                invite_code TEXT UNIQUE,
+                password_hash TEXT,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
             )
         ''')
+        
+        # Add columns if they don't exist (for existing databases)
+        try:
+            cursor.execute("ALTER TABLE servers ADD COLUMN invite_code TEXT")
+        except:
+            pass
+        try:
+            cursor.execute("ALTER TABLE servers ADD COLUMN password_hash TEXT")
+        except:
+            pass
+        
+        # Generate invite codes for servers that don't have them
+        try:
+            cursor.execute("SELECT id FROM servers WHERE invite_code IS NULL")
+            servers_without_codes = cursor.fetchall()
+            
+            import string
+            for server in servers_without_codes:
+                # Generate unique invite code
+                while True:
+                    chars = string.ascii_uppercase + string.digits
+                    invite_code = ''.join(secrets.choice(chars) for _ in range(8))
+                    # Check if code already exists
+                    cursor.execute('SELECT id FROM servers WHERE invite_code = ?', (invite_code,))
+                    if not cursor.fetchone():
+                        cursor.execute("UPDATE servers SET invite_code = ? WHERE id = ?", (invite_code, server['id']))
+                        break
+            
+            if servers_without_codes:
+                print(f"Generated invite codes for {len(servers_without_codes)} existing server(s)")
+        except sqlite3.OperationalError:
+            # Column doesn't exist yet (fresh database), skip
+            pass
         
         # Server members table
         cursor.execute('''
@@ -139,6 +174,22 @@ def init_database():
             )
         ''')
         
+        # Direct messages table
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS direct_messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                sender_id INTEGER NOT NULL,
+                receiver_id INTEGER NOT NULL,
+                content TEXT NOT NULL,
+                attachments TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                edited_at TIMESTAMP,
+                read BOOLEAN DEFAULT 0,
+                FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE,
+                FOREIGN KEY (receiver_id) REFERENCES users(id) ON DELETE CASCADE
+            )
+        ''')
+        
         # Create indexes
         cursor.execute('CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id)')
         cursor.execute('CREATE INDEX IF NOT EXISTS idx_server_members_server_id ON server_members(server_id)')
@@ -148,6 +199,9 @@ def init_database():
         cursor.execute('CREATE INDEX IF NOT EXISTS idx_messages_created_at ON messages(created_at)')
         cursor.execute('CREATE INDEX IF NOT EXISTS idx_permissions_user_server ON permissions(user_id, server_id)')
         cursor.execute('CREATE INDEX IF NOT EXISTS idx_emojis_server_id ON emojis(server_id)')
+        cursor.execute('CREATE INDEX IF NOT EXISTS idx_direct_messages_sender ON direct_messages(sender_id)')
+        cursor.execute('CREATE INDEX IF NOT EXISTS idx_direct_messages_receiver ON direct_messages(receiver_id)')
+        cursor.execute('CREATE INDEX IF NOT EXISTS idx_direct_messages_created_at ON direct_messages(created_at)')
         
         print("Database initialized successfully")
 
@@ -164,6 +218,20 @@ class Database:
     def generate_token():
         """Generate a secure random token"""
         return secrets.token_hex(32)
+    
+    @staticmethod
+    def generate_invite_code():
+        """Generate a unique 8-character invite code"""
+        import string
+        chars = string.ascii_uppercase + string.digits
+        while True:
+            code = ''.join(secrets.choice(chars) for _ in range(8))
+            # Check if code already exists
+            with get_db() as conn:
+                cursor = conn.cursor()
+                cursor.execute('SELECT id FROM servers WHERE invite_code = ?', (code,))
+                if not cursor.fetchone():
+                    return code
     
     # ===== User Operations =====
     
@@ -257,15 +325,21 @@ class Database:
     # ===== Server Operations =====
     
     @staticmethod
-    def create_server(name, owner_id, description=None):
+    def create_server(name, owner_id, description=None, password=None):
         """Create a new server and add default channel"""
         with get_db() as conn:
             cursor = conn.cursor()
             
+            # Generate invite code
+            invite_code = Database.generate_invite_code()
+            
+            # Hash password if provided
+            password_hash = Database.hash_password(password) if password else None
+            
             # Create server
             cursor.execute(
-                'INSERT INTO servers (name, description, owner_id) VALUES (?, ?, ?)',
-                (name, description, owner_id)
+                'INSERT INTO servers (name, description, owner_id, invite_code, password_hash) VALUES (?, ?, ?, ?, ?)',
+                (name, description, owner_id, invite_code, password_hash)
             )
             server_id = cursor.lastrowid
             
@@ -312,8 +386,41 @@ class Database:
             return cursor.fetchone()
     
     @staticmethod
-    def join_server(server_id, user_id):
+    def get_server_by_invite_code(invite_code):
+        """Get server by invite code"""
+        with get_db() as conn:
+            cursor = conn.cursor()
+            cursor.execute('SELECT * FROM servers WHERE invite_code = ?', (invite_code,))
+            return cursor.fetchone()
+    
+    @staticmethod
+    def verify_server_password(server_id, password):
+        """Verify server password"""
+        with get_db() as conn:
+            cursor = conn.cursor()
+            cursor.execute('SELECT password_hash FROM servers WHERE id = ?', (server_id,))
+            result = cursor.fetchone()
+            
+            if not result:
+                return False
+            
+            # If no password set, allow access
+            if not result['password_hash']:
+                return True
+            
+            # If password provided, check it
+            if password:
+                return result['password_hash'] == Database.hash_password(password)
+            
+            return False
+    
+    @staticmethod
+    def join_server(server_id, user_id, password=None):
         """Add user to server"""
+        # Verify password if server has one
+        if not Database.verify_server_password(server_id, password):
+            return False
+        
         with get_db() as conn:
             cursor = conn.cursor()
             cursor.execute(
@@ -330,6 +437,21 @@ class Database:
                 'INSERT OR IGNORE INTO permissions (user_id, server_id, permission_type) VALUES (?, ?, ?)',
                 (user_id, server_id, 'message')
             )
+        
+        return True
+    
+    @staticmethod
+    def join_server_by_code(invite_code, user_id, password=None):
+        """Join server by invite code"""
+        server = Database.get_server_by_invite_code(invite_code)
+        if not server:
+            return None, "Invalid invite code"
+        
+        success = Database.join_server(server['id'], user_id, password)
+        if not success:
+            return None, "Incorrect password"
+        
+        return server['id'], None
     
     # ===== Channel Operations =====
     
@@ -470,6 +592,110 @@ class Database:
                 'SELECT * FROM emojis WHERE server_id = ? OR server_id IS NULL ORDER BY name',
                 (server_id,)
             )
+            return cursor.fetchall()
+    
+    # ===== Direct Message Operations =====
+    
+    @staticmethod
+    def send_direct_message(sender_id, receiver_id, content, attachments=None):
+        """Send a direct message"""
+        with get_db() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                'INSERT INTO direct_messages (sender_id, receiver_id, content, attachments) VALUES (?, ?, ?, ?)',
+                (sender_id, receiver_id, content, json.dumps(attachments) if attachments else None)
+            )
+            return cursor.lastrowid
+    
+    @staticmethod
+    def get_direct_messages(user1_id, user2_id, since_id=0, limit=50):
+        """Get direct messages between two users"""
+        with get_db() as conn:
+            cursor = conn.cursor()
+            cursor.execute('''
+                SELECT dm.*, 
+                    u1.username as sender_username,
+                    u1.profile_picture as sender_profile_picture,
+                    u2.username as receiver_username,
+                    u2.profile_picture as receiver_profile_picture
+                FROM direct_messages dm
+                JOIN users u1 ON dm.sender_id = u1.id
+                JOIN users u2 ON dm.receiver_id = u2.id
+                WHERE ((dm.sender_id = ? AND dm.receiver_id = ?) 
+                    OR (dm.sender_id = ? AND dm.receiver_id = ?))
+                    AND dm.id > ?
+                ORDER BY dm.created_at ASC
+                LIMIT ?
+            ''', (user1_id, user2_id, user2_id, user1_id, since_id, limit))
+            
+            messages = []
+            for row in cursor.fetchall():
+                msg = dict(row)
+                if msg['attachments']:
+                    msg['attachments'] = json.loads(msg['attachments'])
+                messages.append(msg)
+            
+            return messages
+    
+    @staticmethod
+    def get_dm_conversations(user_id):
+        """Get list of users that have DM conversations with the given user"""
+        with get_db() as conn:
+            cursor = conn.cursor()
+            cursor.execute('''
+                SELECT DISTINCT 
+                    CASE 
+                        WHEN dm.sender_id = ? THEN dm.receiver_id
+                        ELSE dm.sender_id
+                    END as other_user_id,
+                    u.username,
+                    u.profile_picture,
+                    (SELECT content FROM direct_messages 
+                     WHERE (sender_id = ? AND receiver_id = other_user_id) 
+                        OR (sender_id = other_user_id AND receiver_id = ?)
+                     ORDER BY created_at DESC LIMIT 1) as last_message,
+                    (SELECT created_at FROM direct_messages 
+                     WHERE (sender_id = ? AND receiver_id = other_user_id) 
+                        OR (sender_id = other_user_id AND receiver_id = ?)
+                     ORDER BY created_at DESC LIMIT 1) as last_message_time,
+                    (SELECT COUNT(*) FROM direct_messages 
+                     WHERE sender_id = other_user_id AND receiver_id = ? AND read = 0) as unread_count
+                FROM direct_messages dm
+                JOIN users u ON u.id = CASE 
+                    WHEN dm.sender_id = ? THEN dm.receiver_id
+                    ELSE dm.sender_id
+                END
+                WHERE dm.sender_id = ? OR dm.receiver_id = ?
+                ORDER BY last_message_time DESC
+            ''', (user_id, user_id, user_id, user_id, user_id, user_id, user_id, user_id, user_id))
+            
+            return cursor.fetchall()
+    
+    @staticmethod
+    def mark_dms_as_read(user_id, other_user_id):
+        """Mark all DMs from other_user as read"""
+        with get_db() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                'UPDATE direct_messages SET read = 1 WHERE sender_id = ? AND receiver_id = ? AND read = 0',
+                (other_user_id, user_id)
+            )
+    
+    @staticmethod
+    def search_users(query, exclude_user_id=None):
+        """Search for users by username"""
+        with get_db() as conn:
+            cursor = conn.cursor()
+            if exclude_user_id:
+                cursor.execute(
+                    'SELECT id, username, profile_picture FROM users WHERE username LIKE ? AND id != ? LIMIT 20',
+                    (f'%{query}%', exclude_user_id)
+                )
+            else:
+                cursor.execute(
+                    'SELECT id, username, profile_picture FROM users WHERE username LIKE ? LIMIT 20',
+                    (f'%{query}%',)
+                )
             return cursor.fetchall()
 
 

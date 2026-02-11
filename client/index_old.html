@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Arcord - Instant Messaging</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- Login/Register Screen -->
+    <div id="auth-screen" class="screen">
+        <div class="auth-container">
+            <div class="logo">
+                <h1>🗨️ Arcord</h1>
+                <p>Instant Messaging</p>
+            </div>
+            
+            <div class="auth-tabs">
+                <button id="login-tab" class="tab-btn active" onclick="showLoginForm()">Login</button>
+                <button id="register-tab" class="tab-btn" onclick="showRegisterForm()">Register</button>
+            </div>
+            
+            <!-- Login Form -->
+            <form id="login-form" class="auth-form">
+                <div class="form-group">
+                    <label for="login-username">Username</label>
+                    <input type="text" id="login-username" required minlength="3" autocomplete="username">
+                </div>
+                <div class="form-group">
+                    <label for="login-password">Password</label>
+                    <input type="password" id="login-password" required minlength="6" autocomplete="current-password">
+                </div>
+                <div id="login-error" class="error-message"></div>
+                <button type="submit" class="btn-primary">Login</button>
+            </form>
+            
+            <!-- Register Form -->
+            <form id="register-form" class="auth-form hidden">
+                <div class="form-group">
+                    <label for="register-username">Username</label>
+                    <input type="text" id="register-username" required minlength="3" autocomplete="username">
+                    <small>At least 3 characters</small>
+                </div>
+                <div class="form-group">
+                    <label for="register-password">Password</label>
+                    <input type="password" id="register-password" required minlength="6" autocomplete="new-password">
+                    <small>At least 6 characters</small>
+                </div>
+                <div class="form-group">
+                    <label for="register-password-confirm">Confirm Password</label>
+                    <input type="password" id="register-password-confirm" required minlength="6" autocomplete="new-password">
+                </div>
+                <div id="register-error" class="error-message"></div>
+                <button type="submit" class="btn-primary">Create Account</button>
+            </form>
+        </div>
+    </div>
+    
+    <!-- Chat Screen -->
+    <div id="chat-screen" class="screen hidden">
+        <div class="chat-container">
+            <!-- Chat Header -->
+            <div class="chat-header">
+                <div class="header-left">
+                    <h2>🗨️ Arcord Chat</h2>
+                </div>
+                <div class="header-right">
+                    <span id="current-user" class="user-badge"></span>
+                    <button id="users-btn" class="btn-icon" onclick="toggleUsersList()">👥</button>
+                    <button id="logout-btn" class="btn-secondary" onclick="logout()">Logout</button>
+                </div>
+            </div>
+            
+            <!-- Chat Main Area -->
+            <div class="chat-main">
+                <!-- Users List (Sidebar) -->
+                <div id="users-list" class="users-sidebar hidden">
+                    <h3>Online Users</h3>
+                    <div id="users-container"></div>
+                </div>
+                
+                <!-- Messages Area -->
+                <div class="messages-area">
+                    <div id="messages-container" class="messages-container">
+                        <div class="welcome-message">
+                            <h3>Welcome to Arcord!</h3>
+                            <p>Start chatting with other users</p>
+                        </div>
+                    </div>
+                    
+                    <!-- Message Input -->
+                    <div class="message-input-area">
+                        <form id="message-form" class="message-form">
+                            <input 
+                                type="text" 
+                                id="message-input" 
+                                placeholder="Type a message..." 
+                                autocomplete="off"
+                                required
+                            >
+                            <button type="submit" class="btn-send">Send</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script src="app.js"></script>
+</body>
+</html>

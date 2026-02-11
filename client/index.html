@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Arcord - Instant Messaging</title>
+    <title>Arcord v2.0 - Instant Messaging</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -12,7 +12,7 @@
         <div class="auth-container">
             <div class="logo">
                 <h1>🗨️ Arcord</h1>
-                <p>Instant Messaging</p>
+                <p>Instant Messaging v2.0</p>
             </div>
             
             <div class="auth-tabs">
@@ -58,51 +58,200 @@
     
     <!-- Chat Screen -->
     <div id="chat-screen" class="screen hidden">
-        <div class="chat-container">
-            <!-- Chat Header -->
-            <div class="chat-header">
-                <div class="header-left">
-                    <h2>🗨️ Arcord Chat</h2>
-                </div>
-                <div class="header-right">
-                    <span id="current-user" class="user-badge"></span>
-                    <button id="users-btn" class="btn-icon" onclick="toggleUsersList()">👥</button>
-                    <button id="logout-btn" class="btn-secondary" onclick="logout()">Logout</button>
-                </div>
+        <div class="app-container">
+            <!-- Server Sidebar -->
+            <div class="servers-sidebar">
+                <button class="dm-button" onclick="showDirectMessages()" title="Direct Messages">
+                    <span class="dm-icon">💬</span>
+                </button>
+                <div class="servers-divider"></div>
+                <div id="servers-list"></div>
+                <button class="server-add-btn" onclick="showCreateServerDialog()" title="Create Server">+</button>
             </div>
             
-            <!-- Chat Main Area -->
-            <div class="chat-main">
-                <!-- Users List (Sidebar) -->
-                <div id="users-list" class="users-sidebar hidden">
-                    <h3>Online Users</h3>
-                    <div id="users-container"></div>
+            <!-- Main Content -->
+            <div class="main-content">
+                <!-- Channels Sidebar -->
+                <div class="channels-sidebar">
+                    <div class="server-header">
+                        <h2 id="server-name"></h2>
+                        <button class="btn-icon" onclick="toggleServerInfo()">ℹ️</button>
+                    </div>
+                    <div id="server-info" class="server-info hidden">
+                        <div class="info-item">
+                            <strong>Invite Code:</strong>
+                            <div class="invite-code-container">
+                                <code id="invite-code"></code>
+                                <button class="btn-icon-small" onclick="copyInviteCode()" title="Copy to clipboard">📋</button>
+                            </div>
+                            <small>Share this code to invite others</small>
+                        </div>
+                    </div>
+                    <div class="channels-list">
+                        <div class="channels-section">
+                            <div class="section-header">
+                                <span>TEXT CHANNELS</span>
+                                <button class="btn-add" onclick="showCreateChannelDialog()" title="Create Channel">+</button>
+                            </div>
+                            <div id="channels-container"></div>
+                        </div>
+                    </div>
                 </div>
                 
-                <!-- Messages Area -->
-                <div class="messages-area">
+                <!-- Chat Area -->
+                <div class="chat-area">
+                    <!-- Chat Header -->
+                    <div class="chat-header">
+                        <div class="header-left">
+                            <span class="channel-icon">#</span>
+                            <h3 id="channel-name">Select a channel</h3>
+                        </div>
+                        <div class="header-right">
+                            <span id="current-user" class="user-badge"></span>
+                            <button class="btn-icon" onclick="showProfileDialog()">👤</button>
+                            <button class="btn-secondary" onclick="logout()">Logout</button>
+                        </div>
+                    </div>
+                    
+                    <!-- Messages Area -->
                     <div id="messages-container" class="messages-container">
                         <div class="welcome-message">
-                            <h3>Welcome to Arcord!</h3>
-                            <p>Start chatting with other users</p>
+                            <h3>Welcome to Arcord v2.0!</h3>
+                            <p>Select a channel to start chatting</p>
                         </div>
                     </div>
                     
                     <!-- Message Input -->
                     <div class="message-input-area">
+                        <div class="attachment-preview" id="attachment-preview"></div>
                         <form id="message-form" class="message-form">
+                            <button type="button" class="btn-attach" onclick="selectAttachment()" title="Attach File">📎</button>
+                            <button type="button" class="btn-emoji" onclick="toggleEmojiPicker()" title="Emojis">😊</button>
+                            <input type="file" id="file-input" style="display: none" accept="image/*,video/*,.gif">
                             <input 
                                 type="text" 
                                 id="message-input" 
                                 placeholder="Type a message..." 
                                 autocomplete="off"
-                                required
                             >
                             <button type="submit" class="btn-send">Send</button>
                         </form>
+                        <div id="emoji-picker" class="emoji-picker hidden"></div>
                     </div>
                 </div>
             </div>
+        </div>
+    </div>
+    
+    <!-- Create Server Dialog -->
+    <div id="create-server-dialog" class="modal hidden">
+        <div class="modal-content">
+            <h2>Server Setup</h2>
+            
+            <div class="auth-tabs">
+                <button id="create-server-tab" class="tab-btn active" onclick="showCreateServerForm()">Create</button>
+                <button id="join-server-tab" class="tab-btn" onclick="showJoinServerForm()">Join</button>
+            </div>
+            
+            <!-- Create Server Form -->
+            <form id="create-server-form" class="server-form">
+                <div class="form-group">
+                    <label>Server Name</label>
+                    <input type="text" id="server-name-input" required>
+                </div>
+                <div class="form-group">
+                    <label>Description (optional)</label>
+                    <textarea id="server-description-input" rows="3"></textarea>
+                </div>
+                <div class="form-group">
+                    <label>Password (optional)</label>
+                    <input type="password" id="server-password-input" placeholder="Leave empty for no password">
+                    <small>Protects your server from unauthorized access</small>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="btn-secondary" onclick="hideCreateServerDialog()">Cancel</button>
+                    <button type="submit" class="btn-primary">Create Server</button>
+                </div>
+            </form>
+            
+            <!-- Join Server Form -->
+            <form id="join-server-form" class="server-form hidden">
+                <div class="form-group">
+                    <label>Invite Code</label>
+                    <input type="text" id="invite-code-input" required placeholder="XXXXXXXX" maxlength="8" style="text-transform: uppercase;">
+                    <small>8-character code from server owner</small>
+                </div>
+                <div class="form-group">
+                    <label>Password (if required)</label>
+                    <input type="password" id="join-password-input" placeholder="Leave empty if no password">
+                </div>
+                <div id="join-server-error" class="error-message"></div>
+                <div class="modal-actions">
+                    <button type="button" class="btn-secondary" onclick="hideCreateServerDialog()">Cancel</button>
+                    <button type="submit" class="btn-primary">Join Server</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    
+    <!-- Create Channel Dialog -->
+    <div id="create-channel-dialog" class="modal hidden">
+        <div class="modal-content">
+            <h2>Create Channel</h2>
+            <form id="create-channel-form">
+                <div class="form-group">
+                    <label>Channel Name</label>
+                    <input type="text" id="channel-name-input" required>
+                </div>
+                <div class="form-group">
+                    <label>Description (optional)</label>
+                    <input type="text" id="channel-description-input">
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="btn-secondary" onclick="hideCreateChannelDialog()">Cancel</button>
+                    <button type="submit" class="btn-primary">Create</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    
+    <!-- Profile Dialog -->
+    <div id="profile-dialog" class="modal hidden">
+        <div class="modal-content">
+            <h2>Profile Settings</h2>
+            <div class="profile-content">
+                <div class="profile-picture-section">
+                    <img id="profile-picture" src="" alt="Profile" class="profile-picture">
+                    <button class="btn-primary" onclick="uploadProfilePicture()">Change Picture</button>
+                    <input type="file" id="profile-picture-input" style="display: none" accept="image/*">
+                </div>
+                <div class="profile-info">
+                    <div class="form-group">
+                        <label>Username</label>
+                        <input type="text" id="profile-username" readonly>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-actions">
+                <button class="btn-secondary" onclick="hideProfileDialog()">Close</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- New DM Dialog -->
+    <div id="new-dm-dialog" class="modal hidden">
+        <div class="modal-content">
+            <h2>New Direct Message</h2>
+            <form id="new-dm-form">
+                <div class="form-group">
+                    <label>Search Users</label>
+                    <input type="text" id="user-search-input" placeholder="Type username..." autocomplete="off">
+                    <div id="user-search-results" class="search-results hidden"></div>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="btn-secondary" onclick="hideNewDmDialog()">Cancel</button>
+                </div>
+            </form>
         </div>
     </div>
     
